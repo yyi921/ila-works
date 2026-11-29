@@ -4,7 +4,7 @@ A practical guide to the iLA console: what each command is for, how to type it, 
 full list of parameters with examples, see [Command reference](Command%20reference.md), or type `/help <command>` in
 the console.
 
-_Last updated: 28 November 2026 (`/pl --event --L0`: the P&L by event at a high level, by review group with Gross profit, EBITDA, Net profit and the ratios)._
+_Last updated: 28 November 2026 (`/pl --event --L0`: the P&L by event at a high level; email routines and the journal file layout set up in admin)._
 
 ---
 
@@ -79,6 +79,7 @@ Quarters and financial years follow the year end set in Xero.
 | See the GL accounts behind one group by event | `/pl --event --Oct 2026 --L1 --lab` |
 | Share a month's labour across events by its pay runs | `/splittag --labour --Oct 2026`, then `approve` |
 | Review a month's labour against Xero | `/labour --Oct 2026` |
+| Tag a payroll journal already in Xero by event | `/splittag --labour << breakdown by date.csv` |
 | Split amounts across events by your own rules | `/splittag --Sep 2026 << rules.csv`, then `approve` |
 | Do the same split again next month | `/splittag --wages --Oct 2026` (your rule's name) |
 | Get a balance sheet at year end | `/bs --as at 30/06/2026` |
@@ -664,7 +665,7 @@ iLA never posts to Xero: you import the file yourself.
 - **Purpose:** share out the amounts on chosen GL accounts across events (or any dimension), e.g. September's
   labour on 6300-6380, by fixed amounts, percentages or both. It's tagging, so **Xero isn't changed**. (Moving
   amounts between GL accounts, a reclassification, will be a separate `/split` command that builds a journal file.)
-- **Syntax:** `/splittag [<< rules.csv] [--<rule name>|--labour] [--<period>] [--gl <accounts>] [--journals ...] [--template]`
+- **Syntax:** `/splittag [<< rules.csv | --labour << breakdown by date.csv] [--<rule name>|--labour] [--<period>] [--gl <accounts>] [--journals ...] [--template]`
 - **Steps:**
   1. `/splittag --Sep 2026` (or just `/splittag`, or `/splittag --template`) and download the template from the
      link. It also lists your saved rules and the exact command to type next. One row per event; rows with the
@@ -705,6 +706,25 @@ iLA never posts to Xero: you import the file yourself.
      shares. Nothing is saved as a rule: the shares come from the month each time. Running it again replaces the
      split. If the variance is large, fix the cause first (a missing pay run, an accrual, the event calendar);
      there's no automatic threshold.
+- **Tag a payroll journal already in Xero by event:** `/splittag --labour << breakdown by date.csv`.
+  Choose the pay run's **breakdown by date** (a CSV with a work date on every row, starting *Employee code,
+  Employee, Work date*). If the payroll journal isn't in Xero yet, choose its file as well (two files).
+  1. **Days to events.** Each row goes to its work date's event by the Labour view's rule (event day, then bump
+     day, then season; several events share equally), if its cost centre can go to an event (Admin → Labour → Cost
+     accounts). A cost centre iLA doesn't have is treated as the one with the same first six characters (700-50ST
+     as 700-5000). An event with no dates in iLA is dated from its code, as one day.
+  2. **On-costs.** The fortnight's payroll tax and workcover (rows with no employee) follow all wages on each date.
+  3. **The payroll journal's lines** (from its file, else from Xero by its narration and date) are each shared
+     across events as their cost centre's rows are; by department when the journal carries no cost centres.
+  4. **The journal built:** a credit per GL account and department for what goes to events, and a debit per
+     department and event on the account in Labour settings → **Labour by event goes to** (TECC: `6345`). Blank:
+     each line stays on its own account, tagged with the event. What can't be tagged stays where it is.
+  - iLA shows the debits by department and event, each account before and after, the days and their events, and a
+    tie-out of the breakdown against the journal, then notes anything it assumed (an event dated from its code, an
+    event that isn't a Xero option yet, a cost centre it doesn't know).
+  - The journal is saved as **iLA's draft overlay journal** (e.g. OJ-0007-d), replaced when you send the same pay
+    run again. Open it with `/OJ`; generating its Xero file there makes it To be posted. The download on the result
+    is a **draft copy** in the journal template: it changes nothing.
 - **See saved rules:** `/splittag` on its own. Admin → Console → **Split rules** (delete one there) and **Split
   runs**. The tags themselves are under Core → Assignments (Rule "split:labour").
 - Splits are line-level decisions by you, so they win over Xero tracking and over a whole-transaction `/tag`.
@@ -915,7 +935,77 @@ Nothing is written to Xero; a person imports the file.
 
 ---
 
-## 6. Troubleshooting
+## 6. Email routines (set up in admin; sending and receiving not connected yet)
+
+An **email routine** lets an authorised person email a command to `hello@ila.works` and get the result back, as if it
+had been typed in the console. The settings are in admin now; iLA does not read or send mail yet (that is the next
+step), so nothing happens if you email it today.
+
+**Admin → Email routines** has three pages:
+
+| Page | What you set |
+| --- | --- |
+| **Authorised senders** | The email address, the iLA user it acts as (must belong to the organisation), whether it may approve, and which routines it may run (none chosen: every active routine). Mail from any other address is ignored. |
+| **Email routines** | One per kind of email: what comes in, what iLA runs, approval, and what goes back (below). |
+| **Mail log** | Every email iLA looked at: who sent it, what ran, what went back, or why it was refused. Read only. |
+
+#### An email routine
+
+| Setting | Meaning |
+| --- | --- |
+| **Trigger** | What the email's first line (or subject) starts with: a command such as `/splittag --labour`, or words of your own such as `labour by event`. The longest trigger that fits wins. |
+| **Steps** | The iLA commands to run, one per line, up to 10. `{text}` and `{params}` stand for whatever follows the trigger in the email, e.g. `/splittag --labour {params}`. Blank: the email's own command runs as typed (the trigger must then be a command). |
+| **Approval** | *No approval*: run it and reply. *Preview first*: iLA replies with the preview and nothing is saved until the sender replies with the **approval word** (default `approve`). |
+| **After approval** | Commands to run once it is approved, e.g. `/pl --event {params} --L0`; their results go back with the confirmation. |
+| **Reply intro**, **Also send to** | A sentence at the top of the reply; authorised senders who get a copy. |
+| **In words** | iLA's own description of the routine once saved: read it to check the routine does what you meant. |
+
+#### What goes back (outputs)
+
+Add one output per thing to send. With none, the results of the steps go in the email.
+
+| Output | What you set |
+| --- | --- |
+| **Report** | The command whose result to send (blank: the results of the routine's steps), **In the email**, **As Excel**, or both. |
+| **Journal file** | **Which journal**, its **import format**, and optionally the **dimension** (whose tags, e.g. Event) and the **GL accounts** to keep. |
+
+Both take **When** (with the first reply, after approval, or both) and an attachment name (`{period}` and `{routine}`
+are filled in).
+
+| Which journal | Content |
+| --- | --- |
+| The journal the steps build | Whatever journal the routine's commands make, e.g. labour by event from `/splittag --labour` with the breakdown by date attached |
+| Journals already in Xero, with the tags applied | The period's journals as they are in Xero, with the tags (e.g. events) on their lines |
+| Labour pay-run journals | The period's pay runs by GL account × department × event |
+| Overlay journals | The period's journals in the bucket: drafts, To be posted, or both |
+| Accrual journal | The month's accrual journal with its reversal |
+
+A journal file sent by email is always a **draft copy**: it is listed in Admin → Core → Import files with the status
+*Draft copy*, its name starts with DRAFT, it is not stamped, and **the journal's status never changes**. Making a
+journal To be posted stays a step in `/OJ`.
+
+**To start from an example:** on the Email routines page, **Add example: labour by event (your organisation)** adds
+the routine below, switched off. Change what you need, then tick *Is active*.
+
+| | The labour by event example |
+| --- | --- |
+| What you email | `/splittag --labour`, with the pay run's breakdown by date attached (and the payroll journal's file, if it isn't in Xero yet) |
+| Trigger | `/splittag --labour` |
+| Steps | `/splittag --labour {params}`; attached files go to the command |
+| Approval | None: nothing is posted or tagged, the journal is a draft |
+| What goes back | The result in the email; the journal by event as a draft copy in the journal template |
+
+#### Journal file layout (Admin → Core → Import formats)
+
+Every journal file iLA writes (from `/OJ`, labour's pay-run journals, `/accrue`, and journals sent by email) follows
+the first active **Manual journal** format for the system. *Xero manual journal CSV* is Xero's own template:
+`*Narration, *Date, Description, *AccountCode, *TaxRate, *Amount, TrackingName1, TrackingOption1, TrackingName2,
+TrackingOption2`. On the format you can change the headings, their order and how dates are written; the page lists
+the fields a column can take.
+
+---
+
+## 7. Troubleshooting
 
 | Message or problem | What to do |
 | --- | --- |
@@ -946,10 +1036,11 @@ Nothing is written to Xero; a person imports the file.
 
 ---
 
-## 7. Coming next
+## 8. Coming next
 
 Planned, not built yet:
 
+- **Email routines, next:** iLA reading and replying through the `hello@ila.works` mailbox, running the routines set up in admin, approve by reply, and the mail log filling in.
 - **`/reconcile` next steps:** GST against Xero's GST figures; fixed assets against Xero's asset register (needs a new
   Xero permission, so one reconnect); intercompany balances between two connected organisations; attaching
   evidence; stamping the signed pack.
@@ -971,6 +1062,8 @@ Planned, not built yet:
 
 | Date | Change |
 | --- | --- |
+| 28 Nov 2026 | `/splittag --labour << breakdown by date.csv`: builds the journal that tags a pay run's payroll journal by event (credit each account and department, debit by department and event, on the account in Labour settings → *Labour by event goes to*), saved as iLA's draft overlay journal with a draft copy to download. The console takes two files for it (the breakdown and the payroll journal). |
+| 28 Nov 2026 | **Email routines in admin** (Admin → Email routines): authorised senders, routines (trigger, steps, approval, what goes back) and the mail log. Settings only: iLA doesn't read or send mail yet. **Journal file layout in admin** (Core → Import formats, *Manual journal*): `/OJ`, labour and `/accrue` journal files all follow it. Import files has a new status, *Draft copy*. |
 | 28 Nov 2026 | `/pl --event --L0`: the P&L by event by review group (Revenue, Cost of sales, Gross profit, Other income, Labour, Other operating costs, EBITDA, Net profit) with the review's ratios per event; `--L1` (or a group, e.g. `--lab`) lists the GL accounts in each group. |
 | 14 Nov 2026 | `/pl` reads a period typed without dashes (`/pl Oct 26 --by event`); anything else typed there (e.g. `/pl oc 26`) is an error instead of being ignored, which used to show this month to date. |
 | 21 Nov 2026 | **Plain English in `/OJ`**: say "accrue audit fee for another 1200" or "change the GL 6345 to 6400" and iLA turns it into journal commands with the language model. Accrue credits and prepay debits the accounts in Admin → Console → OJ settings. iLA remembers each journal whose file you generate (OJ memory) and reuses its accounts next time. |

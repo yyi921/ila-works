@@ -29,7 +29,7 @@ class LabourSettingsAdmin(admin.ModelAdmin):
     list_display = ("organisation", "source", "journal_match", "credit_account", "department_tracking",
                     "event_dimension")
     fields = ("organisation", "source", "journal_match", "narration", "credit_account", "tax_rate",
-              "department_tracking", "event_dimension")
+              "department_tracking", "event_dimension", "event_account")
     inlines = [OnCostInline]
 
     def save_formset(self, request, form, formset, change):

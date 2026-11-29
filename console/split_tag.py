@@ -4,6 +4,9 @@
 ``/splittag << labour.csv [--Sep 2026]``   read rules from a file (they're saved by name when approved)
 ``/splittag --labour --Sep 2026``          re-run a saved rule (also ``--rule labour``)
 ``/splittag --labour --Sep 2026 --gl 6355 --journals``   ... with its scope changed for this run only
+``/splittag --labour << breakdown.csv``    a pay run's breakdown by date (and, optionally, its payroll journal
+                                           file): builds the journal that tags the payroll journal already in Xero
+                                           by event, as iLA's draft in the bucket (labour.event_journal)
 ``/splittag --labour --Oct 2026``          labour across events by the month's pay runs (labour.review): the
                                            variance first, then the event shares; approve tags the month's labour
 ``/splittag``                              list the saved rules
@@ -105,6 +108,13 @@ def start(ctx, cmd):
                          period=True, keyed={"gl": _text, "rule": _text, "contact": _text, "desc": _text})
     if cmd.text:
         raise CommandError(f'Put every option after "--", e.g. /splittag --{cmd.text} --Sep 2026.')
+    if cmd.input_file and LABOUR in params.flags:
+        # A pay run's breakdown by date: the journal that tags the payroll journal already in Xero by event.
+        from labour.console import events_from_breakdown  # noqa: PLC0415
+
+        return events_from_breakdown(ctx, ctx.input_files or [ctx.input_file])
+    if len(ctx.input_files) > 1:
+        raise CommandError("Choose one file for this command.")
     labour = LABOUR in params.flags and not cmd.input_file
     chosen = [f for f in params.flags if f in saved and f not in RESERVED] or params.values.get("rule") or labour
     if "template" in params.flags or (not cmd.input_file and not chosen):

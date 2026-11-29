@@ -307,3 +307,38 @@ def test_plain_english_without_the_model_says_so(client, org, monkeypatch):
     monkeypatch.setattr(llm, "available", lambda: False)
     say(client, "/OJ --Sep 2026")
     assert "ANTHROPIC_API_KEY isn't set" in error(client, "accrue audit fee for another 1200")
+
+
+def test_journal_files_follow_the_import_format_and_a_draft_copy_changes_nothing(client, org):
+    from core.models import ImportFormat
+
+    fmt = ImportFormat.objects.get(name="Xero manual journal CSV")
+    assert fmt.document_type == "manual_journal" and fmt.headers == overlay.COLUMNS
+    say(client, "/OJ --Sep 2026")
+    say(client, "new Wages accrual")
+    say(client, "dr 477 1200")
+    say(client, "cr 800")
+    adj = Adjustment.objects.get()
+
+    # A draft copy: registered as such, named DRAFT, not stamped; the journal stays a draft
+    copy = overlay.draft_copy(org[0], org[1], [adj])
+    adj.refresh_from_db()
+    assert (copy.status, copy.sha256, copy.profile) == ("draft_copy", "", "Xero manual journal CSV")
+    assert copy.file_name == "DRAFT OJ-0001-d Wages accrual.csv"
+    assert (adj.status, adj.file_revision, adj.import_file) == ("draft", 0, None)
+    lines = list(csv.reader(io.StringIO(bytes(copy.content).decode())))
+    assert lines[0] == overlay.COLUMNS
+    assert lines[1] == ["Wages accrual [OJ-0001-d]", "30/09/2026", "", "477", "BAS Excluded", "1200.00", "", "", "",
+                        ""]
+
+    # The format in admin sets the headings, their order and how dates are written
+    fmt.columns = [{"name": "Date", "field": "date"}, {"name": "Account", "field": "account_code"},
+                   {"name": "Amount", "field": "amount"}, {"name": "Memo", "field": "narration"},
+                   {"name": "Cost centre", "field": "not_a_field"}]
+    fmt.date_format = "%Y-%m-%d"
+    fmt.save()
+    result = say(client, "file")
+    lines = list(csv.reader(io.StringIO(client.get(result["link"]).content.decode())))
+    assert lines[0] == ["Date", "Account", "Amount", "Memo", "Cost centre"]
+    assert lines[1] == ["2026-09-30", "477", "1200.00", "Wages accrual [OJ-0001-p1]", ""]
+    assert ImportFile.objects.get(status="stamped").profile == "Xero manual journal CSV"

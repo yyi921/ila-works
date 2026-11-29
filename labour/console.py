@@ -16,7 +16,7 @@ from console.registry import CommandError, read_params
 from xero.api import XeroAPIError
 from xero.sync import copy_period
 
-from . import journal, ledger
+from . import event_journal, journal, ledger
 from . import review as labour_review
 from .micropay import FileError
 from .models import PayRun
@@ -211,3 +211,99 @@ def _review(ctx, period):
     out.link = reverse("admin:labour_view") + f"?organisation={ctx.organisation.pk}&month={period.start:%Y-%m}"
     out.link_text = "Open the Labour view"
     return out
+
+
+# --- /splittag --labour << breakdown by date.csv ----------------------------------------------------------------------
+
+def events_from_breakdown(ctx, files):
+    """Build the journal that tags a pay run's payroll journal by event, from its breakdown by date (and, if given,
+    the payroll journal's own file), and keep it as iLA's draft in the bucket."""
+    from core import overlay  # noqa: PLC0415
+
+    org = ctx.organisation
+    settings = ledger.settings_for(org)
+    try:
+        breakdown = [f for f in files if event_journal.is_breakdown(f)]
+        others = [f for f in files if f not in breakdown]
+        if len(breakdown) != 1:
+            raise event_journal.EventJournalError(
+                "Choose the pay run's breakdown by date (a CSV starting with Employee code, Employee, Work date), "
+                "and, if you have it, the payroll journal's file.")
+        rows = event_journal.read_breakdown(breakdown[0])
+        period_end = max(r.day for r in rows if r.day)
+        if others:
+            payroll = event_journal.read_journal_file(others[0], settings)
+        else:
+            payroll = event_journal.journal_in_xero(org, settings, period_end)
+            if payroll is None:
+                copy_period(org, ctx.source, ["journals"], period_end - timedelta(days=7),
+                            period_end + timedelta(days=21))
+                payroll = event_journal.journal_in_xero(org, settings, period_end)
+        if payroll is None:
+            raise event_journal.EventJournalError(
+                f"The payroll journal for the pay run ending {period_end:%d/%m/%Y} isn't in Xero yet (iLA looks for "
+                f'"{settings.journal_match}" and the date in the narration). Import it into Xero first, or choose '
+                "its file together with the breakdown.")
+        plan = event_journal.plan(org, rows, payroll, settings)
+        adj = event_journal.save(org, ctx.user, plan, evidence=breakdown[0].name)
+    except event_journal.EventJournalError as exc:
+        raise CommandError(str(exc)) from None
+    except XeroAPIError as exc:
+        raise CommandError(f"Couldn't read the payroll journal from Xero: {exc}") from None
+    copy = overlay.draft_copy(org, ctx.user, [adj])
+
+    total = plan.journal_total
+    result = Result(f"Labour by event: pay run ending {plan.period_end:%d/%m/%Y}",
+                    subtitle=f"{org.name} · payroll journal from {'its file' if payroll.where == 'file' else 'Xero'} "
+                             f"· {adj.reference} is iLA's draft: nothing is posted")
+    result.add(Figures([
+        Figure("Breakdown by date", plan.breakdown_total),
+        Figure("Payroll journal", total, detail=payroll.narration[:60]),
+        Figure("To events", plan.to_events, detail=f"{plan.to_events / total:.1%} of the pay run" if total else ""),
+        Figure("Left untagged", total - plan.to_events),
+        Figure("Journal", adj.reference, TEXT, detail=f"{len(plan.rows)} lines, dated {adj.date:%d/%m/%Y}"),
+    ]))
+
+    events = sorted({value for _, value, _ in plan.by_event()}, key=lambda v: v.code)
+    table = result.add(Table([Column("Department")] + [Column(v.code, MONEY) for v in events]
+                             + [Column("To events", MONEY)],
+                             title=f"Debits by department and event ({plan.target or 'each line\'s own account'})"))
+    by = {}
+    for department, value, amount in plan.by_event():
+        by[(department, value.pk)] = by.get((department, value.pk), 0) + amount
+    departments = sorted({d for d, _ in by})
+    for department in departments:
+        cells = [by.get((department, v.pk), 0) for v in events]
+        table.add(department or "(no department)", *cells, sum(cells))
+    cells = [sum(by.get((d, v.pk), 0) for d in departments) for v in events]
+    table.add("Total", *cells, sum(cells), total=True)
+
+    table = result.add(Table([Column("Account"), Column("In Xero now", MONEY), Column("This journal", MONEY),
+                              Column("After", MONEY)], title="By account"))
+    rows_by_account = plan.by_account()
+    for account, now, moved, after in rows_by_account:
+        table.add(account, now, moved, after)
+    table.add("Total", sum(r[1] for r in rows_by_account), sum(r[2] for r in rows_by_account),
+              sum(r[3] for r in rows_by_account), total=True)
+
+    table = result.add(Table([Column("Work date"), Column("Day"), Column("Breakdown", MONEY),
+                              Column("To events", MONEY), Column("Why")], title="Days and events"))
+    for day, amount, to_events, why in plan.days:
+        table.add(f"{day:%d/%m/%Y}" if day else "Undated", f"{day:%a}" if day else "", amount, to_events, why)
+    table.add("Total", "", sum(d[1] for d in plan.days), sum(d[2] for d in plan.days), "", total=True)
+
+    table = result.add(Table([Column("Cost centre" if plan.by_cost_centre else "Department"),
+                              Column("Breakdown", MONEY), Column("Payroll journal", MONEY),
+                              Column("Difference", MONEY), Column("To events", PCT)],
+                             title="Tie-out: the breakdown's rows against the payroll journal's lines"))
+    for name, ours, booked, share in plan.groups:
+        table.add(name, ours, booked, booked - ours, share)
+
+    for level, text in plan.notes:
+        result.add(Note(text, level))
+    result.add(Note(f"{adj.reference} is in the bucket of overlay journals as iLA's draft. Open it with /OJ "
+                    f"--{adj.period_end:%b %Y}; generating its Xero file there makes it To be posted. The download "
+                    "here is a draft copy: it changes nothing."))
+    result.link = reverse("console:file_download", args=[copy.pk])
+    result.link_text = f"Download {copy.file_name}"
+    return result
