@@ -693,6 +693,8 @@ class ImportFile(TenantModel):
         STAMPED = "stamped", "Stamped"
         POSTED = "posted", "Posted"
         REJECTED = "rejected", "Rejected"
+        # A copy of journals still in draft, e.g. sent by email for a look: never stamped, not for import.
+        DRAFT_COPY = "draft_copy", "Draft copy"
 
     target_system = models.CharField(max_length=20, choices=SourceSystem.choices, default=SourceSystem.XERO)
     profile = models.CharField(max_length=100, help_text="Output profile used to build the file.")
@@ -749,6 +751,12 @@ class ImportFormat(models.Model):
 
     class DocumentType(models.TextChoices):
         SALES_INVOICE = "sales_invoice", "Sales invoice"
+        MANUAL_JOURNAL = "manual_journal", "Manual journal"
+
+    class DateFormat(models.TextChoices):
+        DAY_FIRST = "%d/%m/%Y", "Day first (31/10/2026)"
+        MONTH_FIRST = "%m/%d/%Y", "Month first (10/31/2026)"
+        ISO = "%Y-%m-%d", "ISO (2026-10-31)"
 
     name = models.CharField(max_length=100, unique=True)
     system = models.CharField(max_length=20, choices=SourceSystem.choices)
@@ -757,8 +765,12 @@ class ImportFormat(models.Model):
         default=list, help_text='Columns in file order: [{"name": "*ContactName", "field": "contact_name"}, ...]. '
                                 'A leading * marks a column the system requires.')
     file_type = models.CharField(max_length=10, default="csv")
+    date_format = models.CharField(max_length=20, choices=DateFormat.choices, default=DateFormat.DAY_FIRST,
+                                   help_text="How dates are written in journal files. Invoice files take theirs "
+                                             "from the invoice set-up.")
     notes = models.TextField(blank=True, help_text="How the system reads the file: date format, grouping, limits.")
-    is_active = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True, help_text="Journal files use the first active Manual journal "
+                                                            "format for the system, by name.")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -34,6 +34,10 @@ class LabourSettings(TenantModel):
     event_dimension = models.ForeignKey(
         Dimension, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
         help_text="The dimension labour is shared out by, e.g. Event (TrackingName2 on the journal).")
+    event_account = models.CharField(
+        "labour by event goes to", max_length=20, blank=True,
+        help_text="For /splittag --labour << breakdown by date: the GL account that takes all labour going to "
+                  "events, e.g. 6345. Blank: each line stays on its own account, tagged with the event.")
 
     class Meta(TenantModel.Meta):
         constraints = TenantModel.Meta.constraints + [

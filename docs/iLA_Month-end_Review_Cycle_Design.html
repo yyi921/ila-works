@@ -100,7 +100,7 @@
     <p>A design for iLA: a senior accountant reviews, adjusts and completes the month from the console, without
        going into Xero, and always sees two numbers side by side: where the accounts are now and where they will
        land.</p>
-    <div class="meta">TECC · version 4, 7 November 2026 · progress notes 8 and 14 November 2026 · build steps 1 (/review) and 2 (labour) done</div>
+    <div class="meta">TECC · version 4, 7 November 2026 · progress notes 8, 14, 21 and 28 November 2026 · /review, labour and overlay journals (/OJ) built · email routines designed</div>
   </div>
 </header>
 
@@ -120,6 +120,8 @@
     <a href="#questions">12 · Decisions</a>
     <a href="#progress">13 · Progress 8 Nov</a>
     <a href="#progress-labour">14 · Progress 14 Nov: labour</a>
+    <a href="#progress-oj">15 · Progress 21 Nov: overlay journals</a>
+    <a href="#progress-email">16 · Progress 28 Nov: P&amp;L by event, email routines</a>
   </div>
 </nav>
 
@@ -199,6 +201,12 @@
 
 <section id="buckets">
   <h2><span class="n">2</span>Overlay journals and the two buckets</h2>
+  <div class="changed"><b>Changed 21 November 2026 (section 15).</b> There is now <b>one bucket</b> with two statuses:
+    <b>Draft</b> and <b>To be posted</b>. "Expected", "Posted", "Superseded" and "Rejected" are gone: iLA's estimates
+    are simply iLA's drafts, generating the Xero import file is what makes a draft To be posted, and a journal that is
+    in Xero leaves the bucket (the audit log keeps the record). Numbers are <span class="mono">OJ-0012</span>, not
+    ADJ. Read the rest of this section with that in mind; the full design is in
+    <span class="mono">docs/Overlay journals — Design.md</span>.</div>
   <p>Every action produces the same thing: an <b>overlay journal</b>. It can be an accrual, a reclass, a correction, a
     provision or an estimate. One overlay journal holds:</p>
   <table>
@@ -620,10 +628,16 @@ posted 3-7            stamped as posted: they leave the buckets once the refresh
       <span class="mono">/splittag --labour</span> (section 14). Driver checks (labour % etc.) come from
       <span class="mono">/review</span>'s ratios for now.</li>
     <li><span class="mono">/accrue</span> and <span class="mono">/reconcile</span> producing overlay journals; refresh
-      finding posted ones in Xero.</li>
+      finding posted ones in Xero. <span class="ok">Part done 21 Nov:</span> refresh finds posted overlay journals in
+      Xero; <span class="mono">/accrue</span> and <span class="mono">/reconcile</span> don't put theirs in the bucket
+      yet.</li>
     <li><span class="mono">/reclass</span> and <span class="mono">/adj</span> (plain English); superseded detection,
       accuracy tracking, and the lock with its snapshot (Expected archived).</li>
-    <li>The two buckets worked from the console; <span class="mono">--landing</span> on <span class="mono">/pl</span>,
+    <li><span class="ok">Part done 21 Nov (section 15):</span> the bucket is worked from the console with
+      <span class="mono">/OJ</span>, and <span class="mono">/pl</span> has <span class="mono">--landing</span>; still to
+      do: <span class="mono">/bs</span>, <span class="mono">/tb</span>, <span class="mono">/review</span> and the
+      <span class="mono">/status</span> cockpit. Original wording: The two buckets worked from the console;
+      <span class="mono">--landing</span> on <span class="mono">/pl</span>,
       <span class="mono">/bs</span>, <span class="mono">/tb</span>; <span class="mono">/status</span> as the cockpit
       (cash and bank reconciliation status with or without a period; approve, expect, adjust, reject, post,
       posted).</li>
@@ -807,6 +821,20 @@ posted 3-7            stamped as posted: they leave the buckets once the refresh
       <span class="mono">approve</span> → <span class="mono">/pl --Oct 2026 --by event</span>.</li>
   </ul>
 
+  <h3>Update, 28 November 2026</h3>
+  <ul>
+    <li><b>Labour by event at a high level:</b> after <span class="mono">approve</span>, use
+      <span class="mono">/pl --event --Oct 2026 --L0</span> for Revenue, Cost of sales, Gross profit, Labour, EBITDA
+      and the ratios per event; <span class="mono">--L1 --lab</span> for the labour accounts by event
+      (<a href="#progress-email">section 16</a>).</li>
+    <li><b>Labour by email (designed, not built):</b> email <span class="mono">/splittag --labour --Oct 2026</span> to
+      <span class="mono">hello@ila.works</span>; iLA replies with the preview and a draft copy of the labour journal by
+      event in the Xero journal template; reply <span class="mono">approve</span> to save the tags
+      (<a href="#progress-email">section 16</a>).</li>
+    <li>The overlay journals named ADJ-nnnn with Expected / To post above became <b>OJ-nnnn</b> with Draft / To be
+      posted on 21 November (<a href="#progress-oj">section 15</a>).</li>
+  </ul>
+
   <h3>Next</h3>
   <ol>
     <li><b>Approving overlay journals</b> (Expected → To post → stamped file → posted) from
@@ -826,9 +854,301 @@ posted 3-7            stamped as posted: they leave the buckets once the refresh
   </ul>
 </section>
 
+<section id="progress-oj">
+  <h2><span class="n">15</span>Progress note: 21 November 2026, overlay journals and <span class="mono">/OJ</span></h2>
+  <div class="changed"><b>Overlay journals are built.</b> Branch <span class="mono">overlay-journals</span> is pushed and
+    waiting for its PR (408 tests pass). The <span class="mono">/pl</span> period fix and this document went in as PRs
+    #30 and #31. Design: <span class="mono">docs/Overlay journals — Design.md</span>; how to use it:
+    <span class="mono">docs/How To.md</span> (Overlay journals).</div>
+
+  <h3>Why the design changed</h3>
+  <p>Journals outside Xero were kept in three places (iLA's copy of Xero's journals, overlay journals with five
+    statuses, and the Expectation Ledger). They all serve one thing: <b>the difference between what the accounts should
+    be and what is in Xero</b>. So there is now one bucket, and composing a journal is meant to feel like playing and
+    listening: type a line, see the P&amp;L move, change it, until it's right.</p>
+
+  <h3>Decisions (21 Nov)</h3>
+  <table>
+    <tr><th style="width:26%">Question</th><th>Decided</th></tr>
+    <tr><td>Statuses</td><td><b>Draft</b> and <b>To be posted</b> only. Once in Xero a journal leaves the bucket; the
+      audit log keeps what it was (no list of them).</td></tr>
+    <tr><td>Draft → To be posted</td><td>Only by <b>generating the Xero import file</b> (button or
+      <span class="mono">file</span>). Back to draft cancels the file. To be posted is locked.</td></tr>
+    <tr><td>Numbers</td><td><span class="mono">OJ-0012</span>, given on creation, never reused. Suffix
+      <span class="mono">-d</span> (draft), <span class="mono">-p1</span>, <span class="mono">-p2</span> (To be posted,
+      which file). The suffix is in the file's narration, so an old file imported by mistake is flagged.</td></tr>
+    <tr><td>Names</td><td><span class="mono">/OJ</span>; "/jnl" and "journal" are kept for later.</td></tr>
+    <tr><td>Who sees what</td><td>Your drafts are private (download to share). iLA's drafts and everything To be
+      posted are seen by everyone. Changing one of iLA's makes your own copy, which replaces it once To be
+      posted.</td></tr>
+    <tr><td>Screen</td><td>A live panel from the start. <b>General rule for all future work: the headline and a
+      table's column headings stay frozen while rows scroll.</b></td></tr>
+    <tr><td>Reversals</td><td>Never unless you say <span class="mono">rev</span>: day 1 of next month, or the date you
+      give.</td></tr>
+    <tr><td>GST</td><td>BAS Excluded unless you say otherwise.</td></tr>
+    <tr><td>Comparisons</td><td>A separate report, <span class="mono">/pl --vs lm|ly|budget</span>, not inside the
+      panel. With the journals on top by default while <span class="mono">/OJ</span> is open. Last month's column is
+      Xero's actuals.</td></tr>
+    <tr><td>Plain English</td><td>Yes, through the language model (Claude). Accrue credits the accrual account;
+      prepay debits the prepayment account. The accounts used must build a <b>memory</b>: chart plus AI the first
+      time, remembered afterwards.</td></tr>
+  </table>
+
+  <h3>What was built</h3>
+  <table>
+    <tr><th style="width:24%">Part</th><th>What</th></tr>
+    <tr><td>One bucket</td><td>Two statuses, OJ numbers that are never reused, versions of every change, the Xero
+      import file with reversal rows, leaving the bucket when the reference is found in Xero. Labour's pay-run
+      journals and its estimate are iLA's drafts in the same bucket; they leave when the payroll journal is in Xero.
+      The Labour view's download moved to <span class="mono">/OJ</span>.</td></tr>
+    <tr><td><span class="mono">/OJ --Oct 2026</span></td><td>A panel that stays on screen: frozen headline (net profit
+      as Xero · To be posted · Draft · After), the journal or the month's bucket on the left, the P&amp;L with the
+      journals on top on the right.
+      <ul>
+        <li><b>Play:</b> <span class="mono">new</span>, <span class="mono">dr 6345 1200 fb DYN wages</span>,
+          <span class="mono">cr 2350</span>, <span class="mono">6345 1200 to 2350</span>,
+          <span class="mono">move 500 from 6345 to 6346</span>, <span class="mono">rev</span>,
+          <span class="mono">copy</span>, <span class="mono">reverse</span>.</li>
+        <li><b>Tweak:</b> <span class="mono">3 1500</span>, <span class="mono">3 acc 6346</span>,
+          <span class="mono">3 event TOW</span>, <span class="mono">del 3</span>, <span class="mono">undo</span>,
+          <span class="mono">redo</span>, <span class="mono">versions</span>, <span class="mono">restore</span>,
+          <span class="mono">drop</span>.</li>
+        <li><b>Listen:</b> <span class="mono">pl</span>, <span class="mono">pl lab</span>, <span class="mono">bs</span>,
+          <span class="mono">why 6345</span>, <span class="mono">list</span>, <span class="mono">mute</span>,
+          <span class="mono">solo</span>.</li>
+        <li><b>Finish:</b> <span class="mono">file</span> or the <b>Generate Xero file</b> button,
+          <span class="mono">back 12</span>, <span class="mono">posted 12</span>, <span class="mono">done</span>.</li>
+      </ul></td></tr>
+    <tr><td>Plain English</td><td>"accrue audit fee for another 1200", "change the GL 6345 to 6400", "make it 1500 and
+      reverse it next month". Claude turns the sentence into the short commands; iLA runs them, all or none, and
+      checks accounts and tracking itself. Accounts come from <b>OJ memory</b> first (journals whose file was
+      generated), then a similar journal in Xero, then the chart. The model can't generate files, delete or mark as
+      posted. Admin → Console → OJ settings and OJ memory.</td></tr>
+    <tr><td><span class="mono">/pl --vs</span></td><td><span class="mono">/pl --Oct 2026 --vs lm|ly|budget</span>:
+      Actual, the comparison, Var $ and Var %. <span class="mono">--landing</span> adds Xero · To be posted · Draft ·
+      After with the variance on After; <span class="mono">--xero</span> leaves the journals out.</td></tr>
+    <tr><td>Everywhere</td><td>Column headings stay frozen in every console table.</td></tr>
+  </table>
+
+  <h3>Tried on TECC's October data</h3>
+  <ul>
+    <li>The 1/11 pay run's journal is now in Xero, so iLA's two drafts for it left the bucket; November's labour
+      estimate (74,622.19 for 2–30 Nov) is iLA's draft.</li>
+    <li>"accrue audit fee for another 1200" produced Dr 6000 Audit Fees, Cr 2030 Accrued Audit Fees, taken from
+      TECC's own audit fee journal in Xero.</li>
+  </ul>
+
+  <h3>To do on ila.works after the PR is merged</h3>
+  <ul>
+    <li>Check <span class="mono">ANTHROPIC_API_KEY</span> is set on Railway (plain English needs it).</li>
+    <li>Admin → Console → OJ settings: check TECC's accrual and prepayment accounts (iLA guesses them from the
+      chart; locally 2000 and 1140).</li>
+    <li>Still open from 14 Nov: Review settings → Labour accounts = <span class="mono">6300-6380</span>, then
+      <span class="mono">/splittag --labour --Oct 2026</span> and <span class="mono">approve</span> so labour shows
+      by event in <span class="mono">/pl --by event</span>.</li>
+  </ul>
+
+  <h3>Next</h3>
+  <ol>
+    <li><span class="mono">/accrue</span>'s journal into the bucket (the Expectation Ledger stops holding journals);
+      Core → Journals renamed "Xero manual journals (copy)".</li>
+    <li><span class="mono">--landing</span> on <span class="mono">/bs</span>, <span class="mono">/tb</span> and
+      <span class="mono">/review</span>; the bucket in <span class="mono">/status</span>.</li>
+    <li>In the panel: the P&amp;L by event and the trial balance; a Generate button beside the open journal.</li>
+    <li>A month lock, so journals can be checked against an open month.</li>
+  </ol>
+
+  <h3>Still outstanding</h3>
+  <ul>
+    <li><span class="mono">/status</span> with a period drops cash and the bank reconciliation status (use
+      <span class="mono">/status</span> alone, <span class="mono">/reconcile --bank</span>, <span class="mono">/bs</span>).</li>
+    <li>How To notes and unit tests for the open-item reconciliation.</li>
+    <li>Plain-English <span class="mono">/tag</span> corrections (parked).</li>
+    <li><span class="mono">docs/Scrap paper.txt</span> holds the Xero client secret in plain text: delete it.</li>
+  </ul>
+</section>
+
+<section id="progress-email">
+  <h2><span class="n">16</span>Progress note: 28 November 2026, the P&amp;L by event at a high level, and email routines (design)</h2>
+  <div class="changed"><b>The P&amp;L by event by group is built; email routines are designed, not built.</b>
+    <span class="mono">/pl --event --L0</span> is pushed on branch <span class="mono">pl-event-l0</span> (on top of
+    <span class="mono">overlay-journals</span>, 408 tests pass), waiting for its PR. Email routines: the design below is
+    agreed; <b>the admin settings and the journal file layout are built</b> on branch
+    <span class="mono">email-routines</span> (413 tests pass, not committed yet); iLA does not read or send mail yet.
+    How to use both: <span class="mono">docs/How To.md</span> (<span class="mono">/pl</span>, By event; section 6,
+    Email routines).</div>
+
+  <h3>What was built</h3>
+  <table>
+    <tr><th style="width:24%">Part</th><th>What</th></tr>
+    <tr><td><span class="mono">/pl --event --Oct 2026 --L0</span></td><td>The P&amp;L by event at a high level: one row
+      per review group (Revenue, Cost of sales, <b>Gross profit</b>, Other income, Labour, Other operating costs,
+      <b>EBITDA</b>, Depreciation &amp; amortisation, Interest, Income tax, <b>Net profit</b>), then the review's ratios
+      per event (Gross profit %, COGS %, Labour %, EBITDA %, Net profit %). A column per event, then Unassigned, Total
+      in iLA, Xero P&amp;L and Difference. It uses the groups, labour accounts and ratios from Review settings, so it
+      ties to <span class="mono">/review</span>. An event with no revenue has no ratios.</td></tr>
+    <tr><td><span class="mono">--L1</span>, <span class="mono">--lab</span></td><td>The GL accounts under each group;
+      naming groups shows only theirs, e.g. <span class="mono">/pl --event --Oct 2026 --L1 --lab</span>.</td></tr>
+    <tr><td>Labour reminder</td><td>When labour isn't shared across events for the period, the report says so and points
+      to <span class="mono">/splittag --labour</span>.</td></tr>
+  </table>
+
+  <h3>On ila.works today</h3>
+  <ul>
+    <li><b>"The server returned an error (403)"</b> in the console: the page was loaded before the current login, so
+      its security token was out of date. Refresh the page (Ctrl+F5). Nothing ran and no data was affected.</li>
+    <li><b>"Xero refused access to this data"</b>: reconnecting worked each time, and TECC reads normally from iLA's
+      local copy. Most likely the console fell back to another organisation after the fresh login. <b>Open:</b> type
+      <span class="mono">/orgs</span>, then <span class="mono">/use TECC</span> if the star is elsewhere. iLA's message
+      says "reconnect" for every refusal from Xero and doesn't log Xero's reason: to fix.</li>
+  </ul>
+
+  <h3>Email routines: the idea</h3>
+  <p>An authorised person emails a command to <span class="mono">hello@ila.works</span> and iLA answers by email, as if
+    the command had been typed in the console. An <b>email routine</b> is a named recipe set up in admin: what is sent
+    in, what iLA runs, whether it needs approval, and what comes back. One mechanism, many uses: the first is labour by
+    event; others are loading a pay run by emailing the Micropay file, or a report on request.</p>
+  <table>
+    <tr><th style="width:6%">Step</th><th>The labour routine</th></tr>
+    <tr><td>1</td><td>You email <span class="mono">/splittag --labour --Oct 2026</span>.</td></tr>
+    <tr><td>2</td><td>iLA replies with the variance against Xero and each event's share, and attaches a <b>draft copy</b>
+      of October's labour journal by GL account × department × event, in the Xero journal template.</td></tr>
+    <tr><td>3</td><td>You reply <span class="mono">approve</span>. iLA saves the tags and replies with
+      <span class="mono">/pl --event --Oct 2026 --L0</span>.</td></tr>
+  </table>
+
+  <h3>Decisions (28 Nov)</h3>
+  <table>
+    <tr><th style="width:26%">Question</th><th>Decided</th></tr>
+    <tr><td>The mailbox</td><td><span class="mono">hello@ila.works</span> is a real Google Workspace mailbox (domain
+      registered at Cloudflare). The domain's mail is not repointed.</td></tr>
+    <tr><td>Journal format</td><td>Every journal file follows the Xero manual journal template
+      (<span class="mono">*Narration, *Date, Description, *AccountCode, *TaxRate, *Amount, TrackingName1,
+      TrackingOption1, TrackingName2, TrackingOption2</span>) and goes through the Import files register. OJ follows
+      the same format.</td></tr>
+    <tr><td>Draft stays draft</td><td>Emailing a journal never changes its status. Draft → To be posted stays a
+      deliberate step in <span class="mono">/OJ</span>.</td></tr>
+    <tr><td>Approval</td><td>Anything that changes data shows a preview first; a reply of
+      <span class="mono">approve</span> saves it.</td></tr>
+    <tr><td>Customisable</td><td>What is sent in and what comes back is set per routine in admin, including which
+      journal and which output template.</td></tr>
+  </table>
+
+  <h3>Journal formats, prescribed in admin</h3>
+  <p>OJ and the accrual journal already write exactly the template's ten columns, but the layout is written into the
+    code in two places. Admin → Core → Import formats exists, with one document type (Sales invoice).</p>
+  <ul>
+    <li>Add the document type <b>Manual journal</b> to Import formats and load "Xero manual journal" from the template
+      (columns, date format, default tax rate).</li>
+    <li>OJ, the labour pay-run journal and the accrual journal all write through that one format.</li>
+    <li>Add a <b>Draft copy</b> status to the Import files register: registered, not stamped, file name starting
+      "DRAFT"; the journal stays Draft in the bucket.</li>
+  </ul>
+
+  <h3>What a routine's output prescribes</h3>
+  <table>
+    <tr><th style="width:24%">Output kind</th><th>What must be set in admin</th></tr>
+    <tr><td>Journal file</td><td>Which journal (below), the import format, draft copy or final.</td></tr>
+    <tr><td>Report</td><td>Which command's result, in the email body, as Excel, or both.</td></tr>
+    <tr><td>Invoice file</td><td>The invoice set-up and its import format (already exists).</td></tr>
+  </table>
+  <table>
+    <tr><th style="width:24%">Journal kind</th><th>Content</th></tr>
+    <tr><td>Labour pay-run journal</td><td>The period's pay runs by GL account × department × event.</td></tr>
+    <tr><td>Overlay journals</td><td>The period's journals in the bucket: Draft, To be posted, or both.</td></tr>
+    <tr><td>Accrual journal</td><td>The month's accrual journal with its reversal.</td></tr>
+  </table>
+  <p class="note">Each output is also set to go with the preview or after approval.</p>
+
+  <h3>Admin screens</h3>
+  <table>
+    <tr><th style="width:24%">Screen</th><th>Holds</th></tr>
+    <tr><td>Authorised senders</td><td>Email address, the iLA user it acts as, organisation, routines allowed, may
+      approve.</td></tr>
+    <tr><td>Email routines</td><td>Trigger (a command or your own keyword), steps (up to 10 commands, as in the
+      builder), approval (none, or reply to approve), outputs, recipients.</td></tr>
+    <tr><td>Mail log</td><td>Each email received, what ran, what was sent, and why anything was refused.</td></tr>
+  </table>
+
+  <h3>Safeguards</h3>
+  <ul>
+    <li>Only mail that passes the sender's domain checks (SPF, DKIM, DMARC) and comes from an authorised sender is
+      run. Unknown senders get no reply.</li>
+    <li>Each preview carries a one-time code tied to that preview, expiring after 24 hours. Replies go only to the
+      authorised address.</li>
+    <li>Email and console run the same code and both write to the audit log, with the channel recorded.</li>
+    <li>iLA still never posts to Xero.</li>
+  </ul>
+
+  <h3>Confirmed (28 Nov)</h3>
+  <table>
+    <tr><th style="width:26%">Question</th><th>Decided</th></tr>
+    <tr><td>Mail route</td><td>The <b>Gmail API on <span class="mono">hello@ila.works</span></b>: iLA reads and replies
+      through the Google Workspace mailbox itself. No DNS changes; replies come from <span class="mono">hello@</span>
+      in the same thread. It needs a one-off Google Cloud set-up; its details are not verified yet.</td></tr>
+    <tr><td>Payroll journal already in Xero</td><td>Attach iLA's version for comparison.</td></tr>
+    <tr><td>What the labour email is for</td><td><b>Tagging the journals already in Xero for events.</b> So the
+      journal file to send back is "the period's journals already in Xero, with the tags applied". More detail to
+      come once the admin settings have been tried.</td></tr>
+  </table>
+
+  <h3>Build order and where it stands</h3>
+  <table>
+    <tr><th style="width:6%">Step</th><th>What</th><th style="width:22%">Status</th></tr>
+    <tr><td>1</td><td>Manual journal format in admin (Core → Import formats); <span class="mono">/OJ</span>, labour
+      and accruals write through it; draft copies in the Import files register.</td><td>Built</td></tr>
+    <tr><td>2</td><td>Admin → Email routines: authorised senders, routines (trigger, steps, approval, after
+      approval), outputs (report or journal file, which journal, import format, dimension, accounts, when), mail
+      log; "In words" on each routine; <i>Add example: labour by event</i>.</td><td>Built (settings only)</td></tr>
+    <tr><td>3</td><td>The mail runner: Gmail on <span class="mono">hello@</span>, sender checks, running a routine,
+      the reply with its outputs, approve by reply, the mail log filling in.</td><td>Next</td></tr>
+    <tr><td>4</td><td>The first journal behind an output: <b>labour by event from a breakdown by date</b>,
+      <span class="mono">/splittag --labour &lt;&lt; breakdown by date.csv</span> (below).</td><td>Built</td></tr>
+    <tr><td>5</td><td>The other journal kinds (journals in Xero with tags applied, overlay journals, accruals) as
+      email attachments.</td><td>With the mail runner</td></tr>
+  </table>
+
+  <h3>Labour by event from a breakdown by date (built 28 Nov)</h3>
+  <p>What the labour email is for: TECC's payroll journal is in Xero by GL account and department, with no events.
+    The pay run's <b>breakdown by date</b> says which day every dollar was earned. Emailing it (or choosing it in the
+    console) gives back the journal that moves the labour onto events.</p>
+  <table>
+    <tr><th style="width:26%">Question</th><th>Decided (28 Nov)</th></tr>
+    <tr><td>Event dates</td><td>iLA's event calendar as it stands; an event with no dates is dated from its code, as
+      one day, with the usual bump days.</td></tr>
+    <tr><td>An event that isn't a Xero option</td><td>Used as it is (e.g. 261103FIR). If Xero rejects it, the user
+      fixes it; iLA says so in a note.</td></tr>
+    <tr><td>What isn't tagged</td><td>Cost centres marked "can't go to an event" (Event Sales, Fixed Wages) stay
+      untagged, bonuses included.</td></tr>
+    <tr><td>Cost centres iLA doesn't have</td><td>Treated as the one with the same first six characters (700-50ST as
+      700-5000); with no match, taken as able to go to an event and noted.</td></tr>
+    <tr><td>Accounts</td><td>Everything going to events moves to <b>6345</b>, by department and event (Labour
+      settings → <i>Labour by event goes to</i>); what can't be tagged stays where it is.</td></tr>
+    <tr><td>On-costs</td><td>The fortnight's payroll tax and workcover follow all wages on each date.</td></tr>
+  </table>
+  <table>
+    <tr><th>TECC, pay run ending 15/11/2026 (dummy reviewed 28 Nov)</th><th class="num">$</th></tr>
+    <tr><td>Breakdown by date = payroll journal</td><td class="num">89,780.30</td></tr>
+    <tr><td>To events: 261113PBR 59,423.18 · 261103FIR 17,674.88 (85.9%)</td><td class="num">77,098.06</td></tr>
+    <tr><td>Left untagged</td><td class="num">12,682.24</td></tr>
+  </table>
+  <p class="note">The journal is saved as iLA's draft overlay journal and comes with a draft copy in the journal
+    template. The payroll journal comes from its file if one is sent, else from Xero.</p>
+
+  <h3>Still outstanding</h3>
+  <ul>
+    <li>PRs to open and merge: <span class="mono">overlay-journals</span>, then <span class="mono">pl-event-l0</span>.</li>
+    <li>From 14 and 21 Nov: Review settings → Labour accounts = <span class="mono">6300-6380</span> on ila.works, then
+      <span class="mono">/splittag --labour --Oct 2026</span> and <span class="mono">approve</span>.</li>
+    <li>How To notes and unit tests for the open-item reconciliation.</li>
+    <li>Plain-English <span class="mono">/tag</span> corrections (parked).</li>
+    <li><span class="mono">docs/Scrap paper.txt</span> holds the Xero client secret in plain text: delete it.</li>
+  </ul>
+</section>
+
 </main>
 
-<footer>iLA design document · the month-end review cycle · version 4, 7 November 2026; progress notes added 8 and 14 November 2026. iLA never posts to Xero itself:
+<footer>iLA design document · the month-end review cycle · version 4, 7 November 2026; progress notes added 8, 14, 21 and 28 November 2026. iLA never posts to Xero itself:
   approved overlay journals go into a stamped import file that a person imports.</footer>
 
 </body>

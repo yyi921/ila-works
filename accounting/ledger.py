@@ -13,8 +13,6 @@ Every change is written to the line's history (when, who or what, why). The sour
 posting means a person imports the stamped file.
 """
 
-import csv
-import io
 import statistics
 from datetime import timedelta
 from decimal import Decimal
@@ -22,6 +20,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
+from core import journal_file
 from core.event_dates import code_date
 from core.models import AuditLog, DimensionValue, Document, DocumentLine, ImportFile, SourceSystem
 
@@ -34,8 +33,6 @@ RUN = "run"
 BILL_CHECK = "bill check"
 MONTHLY = (Behaviour.FIXED, Behaviour.VARIABLE)  # billed about once a month
 CUT_OFF_DAYS = 15  # how long after month end to look for the month's bill when the history shows no lag
-XERO_JOURNAL_COLUMNS = ["*Narration", "*Date", "Description", "*AccountCode", "*TaxRate", "*Amount",
-                        "TrackingName1", "TrackingOption1", "TrackingName2", "TrackingOption2"]
 
 
 class LedgerError(Exception):
@@ -394,14 +391,11 @@ def import_rows(journal):
 @transaction.atomic
 def build_import_file(journal, user):
     """Build and stamp the journal import file (the same register as /jnl and invoices)."""
-    out = io.StringIO()
-    writer = csv.writer(out)
-    writer.writerow(XERO_JOURNAL_COLUMNS)
+    fmt = journal_file.journal_format()
     rows = import_rows(journal)
-    writer.writerows(rows)
-    content = out.getvalue().encode("utf-8")
+    content = journal_file.to_csv(rows, fmt)
     import_file = ImportFile.objects.create(
-        organisation=journal.organisation, target_system=SourceSystem.XERO, profile="Xero manual journal",
+        organisation=journal.organisation, target_system=SourceSystem.XERO, profile=journal_file.profile(fmt),
         file_name=f"{journal.narration or journal}.csv", row_count=len(rows), content=content,
         content_type="text/csv", built_by=user,
         validation={"journal": journal.pk, "total": str(journal.total_expected)})

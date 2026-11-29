@@ -50,6 +50,7 @@ class Context:
     user: object
     source_factory: object = None
     input_file: object = None
+    input_files: list = field(default_factory=list)  # every file chosen; input_file is the first
     session: dict = field(default_factory=dict)
     today_override: object = None
 

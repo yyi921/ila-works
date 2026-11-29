@@ -1210,12 +1210,17 @@ def tag(ctx, cmd):
     "splittag", takes_input=True,
     summary="Split the amounts on chosen GL accounts across a dimension's values (e.g. labour across events) by "
             "fixed amounts, percentages or both, from a CSV of named rules or a saved rule.",
-    usage="/splittag [<< rules.csv] [--<rule name>|--rule <name>|--labour] [--<period>] [--gl <accounts>] "
-          "[--invoices --bills --credits --bank --journals|--all] [--contact <name>] [--desc <text>] [--template]",
+    usage="/splittag [<< rules.csv | --labour << breakdown by date.csv] [--<rule name>|--rule <name>|--labour] "
+          "[--<period>] [--gl <accounts>] [--invoices --bills --credits --bank --journals|--all] "
+          "[--contact <name>] [--desc <text>] [--template]",
     params=[("<< rules.csv", "Rules to apply; approving also saves them by name. /splittag --template for the file."),
             ("--<rule name>  or  --rule <name>", "Run a saved rule (several: --rule wages, casuals)."),
             ("--labour", "Share the month's labour across events by its pay runs: the variance against Xero first, "
                          "then each event's share; approve tags the labour accounts."),
+            ("--labour << breakdown by date.csv",
+             "Build the journal that tags a pay run's payroll journal by event, from its breakdown by date (a CSV "
+             "with a work date on every row). Add the payroll journal's own file if it isn't in Xero yet. Saved as "
+             "iLA's draft overlay journal; nothing is posted."),
             ("--<period>", "Sep 2026, last month, Jul 2026 to Sep 2026; both dates included. Needed unless the file "
                            "has From and To."),
             ("--gl <accounts>", "Change the accounts for this run: 6300-6380, 6355 or 6300-6380; 6400."),
@@ -1223,7 +1228,8 @@ def tag(ctx, cmd):
             ("--contact <name>  --desc <text>", "Only lines whose contact or description contains it."),
             ("--template", "Download the CSV template.")],
     examples=["/splittag", "/splittag --template", "/splittag --Sep 2026 << labour.csv",
-              "/splittag --labour --Sep 2026", "/splittag --gl 6300-6380 --sep-2026 --labour",
+              "/splittag --labour --Sep 2026", "/splittag --labour << breakdown by date.csv",
+              "/splittag --gl 6300-6380 --sep-2026 --labour",
               "/splittag --rule casuals --Oct 2026 --journals"],
 )
 def splittag(ctx, cmd):

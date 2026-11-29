@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_UPLOAD_TOTAL_BYTES = 25 * 1024 * 1024
+MAX_FILES = {"splittag": 2}  # commands that take more than one file (a breakdown and its payroll journal)
 USER_ERRORS = (CommandSyntaxError, CommandError, XeroAPIError, ExportError, PeriodError, LLMError, InvoiceFileError)
 
 
@@ -66,7 +67,7 @@ def run(request):
     files = request.FILES.getlist("file")
     upload = files[0] if files else None
     ctx = Context(current_organisation(request), request.user, source_factory=source_for, input_file=upload,
-                  session=request.session)
+                  input_files=list(files), session=request.session)
     response, outcome, ok = None, {}, False
     try:
         if sum(f.size for f in files) > MAX_UPLOAD_TOTAL_BYTES:
@@ -103,7 +104,7 @@ def _dispatch(ctx, line, files):
         if draft is not None:
             return None, module.answer(ctx, draft, line, files)
     cmd = parse(line)
-    if len(files) > 1:
+    if len(files) > MAX_FILES.get(cmd.name, 1):
         raise CommandError("Choose one file for this command.")
     if cmd.name.startswith("_"):
         return cmd, _run_built(ctx, cmd)
@@ -116,7 +117,7 @@ def _dispatch(ctx, line, files):
     if spec.takes_input and cmd.input_file and upload is None:
         raise CommandError(f"Choose {cmd.input_file} to upload." if cmd.input_file == CHOSEN_FILE
                            else f"Choose the file {cmd.input_file} to upload.")
-    if upload is not None and upload.size > MAX_UPLOAD_BYTES:
+    if any(f.size > MAX_UPLOAD_BYTES for f in files):
         raise CommandError("Input files can be at most 10 MB.")
     return cmd, spec.func(ctx, cmd)
 

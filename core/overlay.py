@@ -4,8 +4,6 @@ checks, the Xero import file that turns a Draft into To be posted, and leaving t
 See docs/Overlay journals — Design.md. Nothing here writes to Xero.
 """
 
-import csv
-import io
 from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
@@ -13,6 +11,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Q
 
+from . import journal_file
 from .models import (
     Account,
     Adjustment,
@@ -27,8 +26,7 @@ from .models import (
 
 ZERO = Decimal("0")
 DEFAULT_TAX = "BAS Excluded"
-COLUMNS = ["*Narration", "*Date", "Description", "*AccountCode", "*TaxRate", "*Amount", "TrackingName1",
-           "TrackingOption1", "TrackingName2", "TrackingOption2"]
+COLUMNS = [c["name"] for c in journal_file.XERO_MANUAL_JOURNAL_COLUMNS]  # Xero's own layout, the default
 LINE_FIELDS = ("account_code", "description", "amount", "tax_rate", "tracking_name1", "tracking_option1",
                "tracking_name2", "tracking_option2", "value_id")
 DRAFT, TO_POST = Adjustment.Status.DRAFT, Adjustment.Status.TO_POST
@@ -172,42 +170,55 @@ def checks(adj):
 
 
 def file_narration(adj):
-    """The narration in the import file: it carries the number and file revision, so iLA finds it in Xero."""
-    return f"{adj.narration} [{adj.code}-p{adj.file_revision}]"
+    """The narration in the import file: it carries the journal's reference (OJ-0012-p2 with its file revision once
+    To be posted, OJ-0012-d in a draft copy), so iLA finds it in Xero."""
+    return f"{adj.narration} [{adj.reference}]"
 
 
-def import_rows(adj):
+def import_rows(adj, fmt=None):
+    """The journal's rows in journal_file.FIELDS order, dates written as the import format says."""
     rows = []
     for narration, day, sign in ((file_narration(adj), adj.date, 1),
                                  (f"Reversal: {file_narration(adj)}", adj.reverse_date, -1)):
         if day is None:
             continue
         for line in adj.lines.all():
-            rows.append([narration, f"{day:%d/%m/%Y}", line.description, line.account_code,
+            rows.append([narration, journal_file.format_date(day, fmt), line.description, line.account_code,
                          line.tax_rate or DEFAULT_TAX, f"{sign * line.amount:.2f}", line.tracking_name1,
                          line.tracking_option1, line.tracking_name2, line.tracking_option2])
     return rows
 
 
-def _build_file(org, user, journals):
-    out = io.StringIO()
-    writer = csv.writer(out)
-    writer.writerow(COLUMNS)
-    rows = [row for adj in journals for row in import_rows(adj)]
-    writer.writerows(rows)
-    content = out.getvalue().encode("utf-8")
-    refs = ", ".join(f"{a.code}-p{a.file_revision}" for a in journals)
-    name = (f"{journals[0].code}-p{journals[0].file_revision} {journals[0].narration}" if len(journals) == 1
-            else f"Overlay journals {refs}")[:200] + ".csv"
+def _build_file(org, user, journals, *, draft=False, fmt=None):
+    """Write the journals' file in the Manual journal import format (admin: Core > Import formats) and register
+    it. ``draft``: a draft copy, named DRAFT, registered as such and not stamped."""
+    fmt = fmt or journal_file.journal_format()
+    rows = [row for adj in journals for row in import_rows(adj, fmt)]
+    content = journal_file.to_csv(rows, fmt)
+    refs = ", ".join(a.reference for a in journals)
+    name = ("DRAFT " if draft else "") + (
+        f"{journals[0].reference} {journals[0].narration}" if len(journals) == 1
+        else f"Overlay journals {refs}")[:190] + ".csv"
     import_file = ImportFile.objects.create(
-        organisation=org, target_system=SourceSystem.XERO, profile="Xero manual journal", file_name=name,
+        organisation=org, target_system=SourceSystem.XERO, profile=journal_file.profile(fmt), file_name=name,
         row_count=len(rows), content=content, content_type="text/csv", built_by=user,
+        status=ImportFile.Status.DRAFT_COPY if draft else ImportFile.Status.BUILT,
         validation={"journals": [a.code for a in journals], "refs": refs})
+    if draft:
+        return import_file
     import_file.stamp(user, content)
     AuditLog.objects.create(organisation=org, user=user, action=AuditLog.Action.STAMP, input=f"stamp {name}",
                             target_type="core.importfile", target_id=str(import_file.pk),
                             result={"sha256": import_file.sha256, "journals": refs})
     return import_file
+
+
+def draft_copy(org, user, journals, *, fmt=None):
+    """A copy of the journals as they stand, in the import format, for a look (e.g. sent by email). Nothing about
+    the journals changes: drafts stay Draft. Registered as a Draft copy, not stamped."""
+    if not journals:
+        raise OverlayError("There are no journals to copy.")
+    return _build_file(org, user, list(journals), draft=True, fmt=fmt)
 
 
 @transaction.atomic

@@ -109,8 +109,25 @@ class InvoiceSetupAdmin(admin.ModelAdmin):
 
 @admin.register(models.ImportFormat)
 class ImportFormatAdmin(admin.ModelAdmin):
-    list_display = ("name", "system", "document_type", "file_type", "is_active")
-    list_filter = ("system", "document_type")
+    """The layout of the files iLA writes for import into a system. Sales invoice formats are chosen on an invoice
+    set-up; every journal file (/OJ, labour's pay-run journals, accruals, journals sent by email) uses the first
+    active Manual journal format for the system."""
+
+    list_display = ("name", "system", "document_type", "file_type", "date_format", "column_headings", "is_active")
+    list_filter = ("system", "document_type", "is_active")
+    readonly_fields = ("column_headings", "fields_available")
+    fields = ("name", "system", "document_type", "file_type", "date_format", "columns", "column_headings",
+              "fields_available", "notes", "is_active")
+
+    @admin.display(description="Headings, in file order")
+    def column_headings(self, obj):
+        return ", ".join(obj.headers) if obj.pk and obj.columns else "–"
+
+    @admin.display(description="Fields a journal column can take")
+    def fields_available(self, obj):
+        from .journal_file import FIELDS
+
+        return ", ".join(FIELDS) + ". A column with any other field is written empty."
 
 
 @admin.register(models.ImportFile)
